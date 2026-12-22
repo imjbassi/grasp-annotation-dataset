@@ -19,6 +19,7 @@ Usage
 from __future__ import annotations
 
 import argparse
+import re
 import shutil
 import sys
 from pathlib import Path
@@ -31,14 +32,31 @@ VIDEO_SUFFIXES = {".mp4", ".avi", ".mov", ".mkv"}
 IMAGE_SUFFIXES = {".jpg", ".jpeg", ".png"}
 
 
-def _extract_video(path: Path, out_dir: Path, every: int, cap: int) -> int:
+def _natural_key(path: Path) -> list:
+    """Sort key that orders im_2.jpg before im_10.jpg."""
+    return [int(tok) if tok.isdigit() else tok.lower()
+            for tok in re.split(r"(\d+)", path.name)]
+
+
+def _clip_id(path: Path, src: Path) -> str:
+    """Clip id from the path relative to ``src`` so same-named folders/videos
+    in different trajectories do not overwrite each other."""
+    try:
+        parts = path.relative_to(src).parts
+    except ValueError:
+        parts = ()
+    return "__".join(parts) if parts else path.name
+
+
+def _extract_video(path: Path, out_dir: Path, every: int, cap: int,
+                   stem: str | None = None) -> int:
     try:
         import cv2
     except ImportError:
         print("opencv-python is required for video input: pip install opencv-python",
               file=sys.stderr)
         raise
-    stem = path.stem
+    stem = stem or path.stem
     cap_reader = cv2.VideoCapture(str(path))
     idx = written = 0
     while True:
@@ -56,9 +74,11 @@ def _extract_video(path: Path, out_dir: Path, every: int, cap: int) -> int:
     return written
 
 
-def _extract_image_sequence(seq_dir: Path, out_dir: Path, every: int, cap: int) -> int:
-    frames = sorted(p for p in seq_dir.iterdir() if p.suffix.lower() in IMAGE_SUFFIXES)
-    stem = seq_dir.name
+def _extract_image_sequence(seq_dir: Path, out_dir: Path, every: int, cap: int,
+                            stem: str | None = None) -> int:
+    frames = sorted((p for p in seq_dir.iterdir() if p.suffix.lower() in IMAGE_SUFFIXES),
+                    key=_natural_key)
+    stem = stem or seq_dir.name
     written = 0
     for i, frame in enumerate(frames):
         if i % every != 0:
@@ -90,7 +110,8 @@ def main() -> int:
     # 1) Any video files anywhere under src.
     for video in sorted(src.rglob("*")):
         if video.suffix.lower() in VIDEO_SUFFIXES:
-            n = _extract_video(video, FRAMES_DIR, args.every, args.max)
+            n = _extract_video(video, FRAMES_DIR, args.every, args.max,
+                               _clip_id(video.with_suffix(""), src))
             print(f"[frames] {video.name}: {n} frames")
             total += n
 
@@ -98,7 +119,8 @@ def main() -> int:
     for folder in sorted(p for p in src.rglob("*") if p.is_dir()):
         imgs = [p for p in folder.iterdir() if p.suffix.lower() in IMAGE_SUFFIXES]
         if len(imgs) >= 2:  # treat as a trajectory
-            n = _extract_image_sequence(folder, FRAMES_DIR, args.every, args.max)
+            n = _extract_image_sequence(folder, FRAMES_DIR, args.every, args.max,
+                                        _clip_id(folder, src))
             if n:
                 print(f"[frames] {folder.name}/: {n} frames")
                 total += n

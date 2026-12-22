@@ -108,7 +108,7 @@ grasp-annotation-dataset/
 **Primary source — [BridgeData V2](https://rail.eecs.berkeley.edu/datasets/bridge_release/)**
 (UC Berkeley RAIL Lab). 60,000+ teleoperated manipulation trajectories (pick,
 place, push, grasp) from real WidowX robot arms, released free for research and
-distributed as plain RGB image sequences. Grab a sample:
+distributed as plain RGB image sequences. Download it:
 
 ```bash
 bash scripts/download_dataset.sh bridge      # -> data/raw/bridge/
@@ -122,10 +122,12 @@ bucket. Needs `gsutil`:
 bash scripts/download_dataset.sh jaco        # -> data/raw/jaco_play/
 ```
 
-> The full archives are large. The download script pulls a single small shard so
-> the pipeline is demonstrable on a laptop; see each project page for the
-> complete file list. `extract_frames.py` works on either video files or image
-> sequences, so any robot-arm clips dropped into `data/raw/` will work.
+> The BridgeData V2 download is the full raw teleoperation archive
+> (`demos_8_17.zip`, about 411 GB), so it is not laptop-sized; the `jaco`
+> option pulls a single shard. See each project page for the complete file
+> list. `extract_frames.py` works on either video files or image sequences, so
+> any robot-arm clips dropped into `data/raw/` will work, and the synthetic
+> clip below needs no download at all.
 
 **No download at all?** Generate a synthetic gripper-and-block clip:
 
@@ -175,7 +177,7 @@ Each step is a `make` target (or run the underlying command directly).
 
 | Step | Command | What it does |
 | ---- | ------- | ------------ |
-| 1. Download | `make download` | Fetch the BridgeData V2 sample into `data/raw/`. |
+| 1. Download | `make download` | Fetch the BridgeData V2 archive (~411 GB) into `data/raw/`. |
 | 2. Extract  | `make frames`   | Sample frames into `data/frames/` (`--every 10` by default). |
 | 3. Create   | `make project`  | Create the Labelbox project + ontology from the schema. |
 | 4. Upload   | `make upload`   | Register frames as data rows and batch them for labelling. |
@@ -187,9 +189,9 @@ Direct invocations, with options:
 ```bash
 bash scripts/download_dataset.sh bridge
 python scripts/extract_frames.py --every 10 --max 500
-python -m grasp_annot.create_project
-python -m grasp_annot.upload_data --limit 100
-python -m grasp_annot.export_coco --out data/exports/grasp_coco.json
+PYTHONPATH=src python -m grasp_annot.create_project
+PYTHONPATH=src python -m grasp_annot.upload_data --limit 100
+PYTHONPATH=src python -m grasp_annot.export_coco --out data/exports/grasp_coco.json
 ```
 
 ### End-to-end with zero downloads

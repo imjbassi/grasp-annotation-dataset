@@ -13,8 +13,9 @@
 # tabletop pick-and-place), hosted on a public Google Cloud bucket. Enable it
 # with:  ./download_dataset.sh jaco
 #
-# Both are large; we grab a single small shard so the whole pipeline is
-# demonstrable on a laptop. Pass a second arg to change the destination.
+# Both are large. The bridge source is the full raw teleoperation archive
+# (about 411 GB); the jaco source is a single shard. Pass a second arg to
+# change the destination.
 #
 set -euo pipefail
 
@@ -24,10 +25,11 @@ mkdir -p "$DEST"
 
 case "$SOURCE" in
   bridge)
-    # A single scene tarball (~a few hundred MB of image sequences).
-    # See the project page for the full list of scene archives.
+    # The full raw teleoperation archive (about 411 GB of image sequences).
+    # See the project page for the full list of archives.
     URL="https://rail.eecs.berkeley.edu/datasets/bridge_release/data/demos_8_17.zip"
-    echo "[download] BridgeData V2 sample -> $DEST"
+    echo "[download] BridgeData V2 -> $DEST"
+    echo "[download] WARNING: this archive is about 411 GB. Press Ctrl-C to cancel." >&2
     echo "[download] $URL"
     curl -L --fail --retry 3 -o "$DEST/bridge_sample.zip" "$URL"
     echo "[download] unzipping ..."

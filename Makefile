@@ -4,7 +4,7 @@ help:
 	@echo "Robot grasp annotation — data-ops pipeline"
 	@echo ""
 	@echo "  make install    Install Python dependencies"
-	@echo "  make download   Download the BridgeData V2 sample into data/raw"
+	@echo "  make download   Download BridgeData V2 (full archive, ~411 GB) into data/raw"
 	@echo "  make frames     Extract frames from data/raw into data/frames"
 	@echo "  make project    Create the Labelbox project + ontology"
 	@echo "  make upload     Upload data/frames to Labelbox and batch them"
@@ -24,13 +24,13 @@ frames:
 	python scripts/extract_frames.py --every 10
 
 project:
-	python -m grasp_annot.create_project
+	PYTHONPATH=src python -m grasp_annot.create_project
 
 upload:
-	python -m grasp_annot.upload_data
+	PYTHONPATH=src python -m grasp_annot.upload_data
 
 export:
-	python -m grasp_annot.export_coco
+	PYTHONPATH=src python -m grasp_annot.export_coco
 
 demo:
 	python scripts/make_demo_clip.py
