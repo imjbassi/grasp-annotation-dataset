@@ -302,6 +302,7 @@ def write_coco(ax, kp, box):
     x1, y1 = to_pixels(ax, (box[0] + box[2], box[1]))
     kx, ky = to_pixels(ax, kp)
     bbox = [round(v, 1) for v in (x0, y0, x1 - x0, y1 - y0)]
+    bbox_area = round(bbox[2] * bbox[3], 1)
     coco = {
         "info": {"description": "Robot grasp annotations (simulation demo)",
                  "version": "1.0"},
@@ -318,10 +319,13 @@ def write_coco(ax, kp, box):
         }],
         "annotations": [
             {"id": 1, "image_id": 1, "category_id": 1, "bbox": bbox,
-             "area": round(bbox[2] * bbox[3], 1), "iscrowd": 0},
+             "area": bbox_area, "iscrowd": 0},
+            # The single contact point inherits the enclosing grasp_event box
+            # for its bbox/area: a bare point would have bbox [x, y, 0, 0] and
+            # area 0, which COCO area-range/OKS evaluation mishandles.
             {"id": 2, "image_id": 1, "category_id": 2,
              "keypoints": [round(kx, 1), round(ky, 1), 2], "num_keypoints": 1,
-             "bbox": [round(kx, 1), round(ky, 1), 0, 0], "area": 0,
+             "bbox": bbox, "area": bbox_area,
              "iscrowd": 0},
         ],
     }

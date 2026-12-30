@@ -7,9 +7,14 @@ Pulls every label in the project via the Labelbox export API, then converts:
     failure_mode    (radio)    -> stored on the *image* record as
                                   ``failure_mode`` (image-level attribute)
 
-The result is written to ``data/exports/grasp_coco.json`` and validates against
-the standard COCO object-detection / keypoint schema, so it can be loaded with
-``pycocotools`` or any COCO-aware training pipeline.
+The result is written to ``data/exports/grasp_coco.json`` (generated, never
+committed) as COCO-format JSON. Every annotation has a non-degenerate bbox and
+a positive area, including the single-keypoint ``object_contact`` annotations:
+their bbox/area comes from the enclosing ``grasp_event`` box when the contact
+point lies inside one, and otherwise from a 1x1-pixel cell clipped to the
+image. This keeps the file loadable with ``pycocotools`` and avoids the
+zero-area annotations that area-range and OKS evaluation would mishandle; the
+offline tests load the output with ``pycocotools`` to check this.
 
 Usage
 -----
@@ -59,17 +64,24 @@ def _stream_export(project) -> Iterable[Dict[str, Any]]:
     if hasattr(project, "export"):
         task = project.export(params=params)
         task.wait_till_done()
-        buffer: List[Dict[str, Any]] = []
-        # stream_handlers differ slightly by version; fall back to result.
-        try:
-            task.get_buffered_stream()  # type: ignore[attr-defined]
-            for out in task.get_buffered_stream():  # type: ignore[attr-defined]
-                buffer.append(out.json)
-            if buffer:
-                yield from buffer
-                return
-        except Exception:
-            pass
+        if getattr(task, "errors", None):
+            print(f"[warn] export reported errors: {task.errors}", file=sys.stderr)
+        # Call the stream method once. Only a missing/incompatible stream API
+        # falls back to task.result; an error *while iterating* the stream is
+        # real and must propagate rather than silently yielding partial labels.
+        stream_fn = getattr(task, "get_buffered_stream", None)
+        if stream_fn is not None:
+            try:
+                stream = stream_fn()
+            except (AttributeError, NotImplementedError, TypeError):
+                stream = None
+            if stream is not None:
+                count = 0
+                for out in stream:
+                    yield out.json if hasattr(out, "json") else out
+                    count += 1
+                if count:
+                    return
         for rec in task.result or []:
             yield rec
         return
@@ -94,6 +106,43 @@ def _bbox_to_coco(box: Dict[str, Any]) -> List[float]:
     return [float(b["left"]), float(b["top"]), float(b["width"]), float(b["height"])]
 
 
+def _contains_point(bbox: List[float], x: float, y: float) -> bool:
+    return bbox[0] <= x <= bbox[0] + bbox[2] and bbox[1] <= y <= bbox[1] + bbox[3]
+
+
+def _point_cell(px: float, py: float, width: Any, height: Any) -> List[float]:
+    """Smallest 1x1-pixel box at the point, kept inside the image if known."""
+    x, y = float(px), float(py)
+    if isinstance(width, (int, float)) and width > 0:
+        x = min(max(x, 0.0), float(width) - 1.0)
+    if isinstance(height, (int, float)) and height > 0:
+        y = min(max(y, 0.0), float(height) - 1.0)
+    return [x, y, 1.0, 1.0]
+
+
+def _keypoint_bbox(
+    px: float,
+    py: float,
+    boxes: List[List[float]],
+    width: Any,
+    height: Any,
+) -> tuple[List[float], float]:
+    """Return a non-degenerate COCO ``(bbox, area)`` for one keypoint.
+
+    A bare point has zero extent. COCO evaluation uses ``area`` for area ranges
+    and OKS, so a zero-area bbox is degenerate. Prefer the smallest
+    ``grasp_event`` box in the same label that contains the contact point;
+    otherwise fall back to a 1x1-pixel cell at the point, clipped to the image
+    when its dimensions are known. The returned area is always positive.
+    """
+    containing = [b for b in boxes if _contains_point(b, px, py)]
+    if containing:
+        bbox = list(min(containing, key=lambda b: b[2] * b[3]))
+    else:
+        bbox = _point_cell(px, py, width, height)
+    return bbox, float(bbox[2] * bbox[3])
+
+
 def convert(records: Iterable[Dict[str, Any]]) -> Dict[str, Any]:
     """Convert Labelbox export records into a COCO dict."""
     images: List[Dict[str, Any]] = []
@@ -105,20 +154,30 @@ def convert(records: Iterable[Dict[str, Any]]) -> Dict[str, Any]:
         media = record.get("media_attributes", {}) or {}
         global_key = data_row.get("global_key") or data_row.get("id")
 
+        width = media.get("width")
+        height = media.get("height")
         image_rec = {
             "id": img_id,
             "file_name": global_key,
             "labelbox_data_row_id": data_row.get("id"),
-            "width": media.get("width"),
-            "height": media.get("height"),
+            "width": width,
+            "height": height,
             "failure_mode": None,  # filled in from the radio classification
         }
 
         for label in _iter_labels(record):
             ann_block = label.get("annotations", {})
+            objects = ann_block.get("objects", [])
+            # All grasp boxes in this label are candidates for the keypoint
+            # annotation's bbox/area, independent of their order in the export.
+            boxes = [
+                _bbox_to_coco(obj)
+                for obj in objects
+                if obj.get("name") == GRASP_EVENT and "bounding_box" in obj
+            ]
 
             # Objects: bbox (grasp_event) and keypoint (object_contact).
-            for obj in ann_block.get("objects", []):
+            for obj in objects:
                 name = obj.get("name")
                 if name == GRASP_EVENT and "bounding_box" in obj:
                     bbox = _bbox_to_coco(obj)
@@ -135,6 +194,7 @@ def convert(records: Iterable[Dict[str, Any]]) -> Dict[str, Any]:
                     ann_id += 1
                 elif name == OBJECT_CONTACT and "point" in obj:
                     px, py = float(obj["point"]["x"]), float(obj["point"]["y"])
+                    bbox, area = _keypoint_bbox(px, py, boxes, width, height)
                     annotations.append(
                         {
                             "id": ann_id,
@@ -142,8 +202,8 @@ def convert(records: Iterable[Dict[str, Any]]) -> Dict[str, Any]:
                             "category_id": _CAT_ID[OBJECT_CONTACT],
                             "keypoints": [px, py, 2],  # 2 == labeled & visible
                             "num_keypoints": 1,
-                            "bbox": [px, py, 0, 0],
-                            "area": 0,
+                            "bbox": bbox,
+                            "area": area,
                             "iscrowd": 0,
                         }
                     )

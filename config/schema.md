@@ -35,3 +35,7 @@ Choose exactly **one** outcome for the frame:
   the fingers, it's `drop`; otherwise `miss`.
 - Keypoint and bounding box are independent — a frame may have one, both, or
   neither, but `failure_mode` should always be set.
+- In the COCO export, an `object_contact` annotation inherits the enclosing
+  `grasp_event` box for its `bbox`/`area` when the point lies inside one;
+  otherwise it gets a 1x1-pixel box at the point. This is an export detail only
+  — annotators still place a single point.

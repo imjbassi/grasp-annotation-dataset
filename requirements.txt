@@ -1,19 +1,21 @@
-# Core pipeline dependencies.
-labelbox>=6.0,<7          # Labelbox Python SDK (project, upload, export)
-opencv-python-headless>=4.8   # video -> frame extraction
-python-dotenv>=1.0       # load LABELBOX_API_KEY from a local .env
-requests>=2.31           # used by the SDK for uploads
+# Core pipeline dependencies. Floors below exclude releases with known
+# advisories that affect this pipeline (requests < 2.32.4 for the credential
+# leak fixes, Pillow < 10.4, OpenCV < 4.10); CI installs this file on Python 3.11.
+labelbox>=6.0,<7              # Labelbox Python SDK (project, upload, export)
+opencv-python-headless>=4.10.0.84  # video -> frame extraction
+python-dotenv>=1.0.1          # load LABELBOX_API_KEY from a local .env
+requests>=2.32.4              # used by the SDK for uploads; fixes earlier advisories
 
-# Dev / test (kept light).
-pytest>=7.4
+# Dev / test (kept light). pycocotools is used by the tests to load the exported
+# COCO JSON and check the keypoint bbox/area are non-degenerate.
+pytest>=8.0
+pycocotools>=2.0.8
 
 # Demo clip rendering (`make video` only — not needed for the pipeline).
-matplotlib>=3.8
-imageio>=2.31
-imageio-ffmpeg>=0.4.9    # bundled ffmpeg for H.264 encoding
-pillow>=10.0
+matplotlib>=3.9
+imageio>=2.36.0
+imageio-ffmpeg>=0.5.1         # bundled ffmpeg for H.264 encoding
+pillow>=10.4.0
 
-# Optional: only needed to read Open X-Embodiment (jaco_play) RLDS shards.
-# Uncomment if you download with `./scripts/download_dataset.sh jaco`.
-# tensorflow-datasets>=4.9
-# tensorflow>=2.13
+# Note: extract_frames.py does NOT read the RLDS/TFRecord jaco_play shards; no
+# TensorFlow dependency is needed. It reads video files and image sequences.

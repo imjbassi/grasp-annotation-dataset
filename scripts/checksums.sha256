@@ -1,0 +1,14 @@
+# SHA-256 digests for downloaded artifacts. Use sha256sum-style format so the
+# lookup in scripts/download_dataset.sh and `sha256sum -c` both work (run from
+# the directory holding the files).
+#
+# jaco_play metadata, computed from the public GCS objects on 2026-12-30:
+db00d175e4eb42f46661936cb12ec71abed129830090206be1221f702220f43f  dataset_info.json
+9dc73b85474d9ca0e733cd02e0c59f91dd067c4755030898b126207d9adc0194  features.json
+#
+# BridgeData V2 demos_8_17.zip: no upstream SHA-256 was published at the time of
+# writing, so no digest is pinned here. After a trusted download, either run
+# `BRIDGE_SHA256=<hex> bash scripts/download_dataset.sh bridge` or add a line
+#   <sha256>  demos_8_17.zip
+# below. With no pin, the script prints the computed SHA-256 instead of
+# pretending the file was verified.

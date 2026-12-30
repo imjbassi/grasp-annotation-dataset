@@ -1,0 +1,7 @@
+# MD5 digests for the jaco_play downloads, taken from the public GCS object
+# metadata (https://storage.googleapis.com/storage/v1/b/gresearch/o/...).
+# The tfrecord's SHA-256 is not published by the bucket, so this pin is MD5.
+# Format matches `md5sum -c` and scripts/download_dataset.sh's lookup.
+bd901c099838a2ab1ea2682bbea0470c  jaco_play-train.tfrecord-00000-of-00128
+eff15d286fc456796814b766827bb820  dataset_info.json
+9262c11412e9b30ad7cb576102675a14  features.json

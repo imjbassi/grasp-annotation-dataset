@@ -1,11 +1,15 @@
 #!/usr/bin/env python3
 """Extract still frames from raw robot-arm clips into data/frames/.
 
-Handles the two shapes the download script can produce:
+Handles the two shapes the download script produces that it can read:
 
   * Video files (.mp4/.avi/.mov) — sampled every N frames with OpenCV.
   * Image-sequence folders (BridgeData V2 stores trajectories as numbered
     .jpg/.png per timestep) — copied/downsampled directly.
+
+It does NOT read RLDS/TFRecord shards (the Open X-Embodiment ``jaco_play``
+download). If TFRecord files are found, main() prints a clear warning instead of
+silently reporting zero frames.
 
 Frames are named ``<clip>__f<index>.jpg`` so that the source clip and timestep
 survive all the way through to the COCO export's ``file_name`` field.
@@ -53,7 +57,7 @@ def _extract_video(path: Path, out_dir: Path, every: int, cap: int,
     try:
         import cv2
     except ImportError:
-        print("opencv-python is required for video input: pip install opencv-python",
+        print("OpenCV is required for video input: pip install opencv-python-headless",
               file=sys.stderr)
         raise
     stem = stem or path.stem
@@ -97,6 +101,8 @@ def main() -> int:
     parser.add_argument("--every", type=int, default=10, help="Keep every Nth frame.")
     parser.add_argument("--max", type=int, default=0, help="Cap frames per clip (0=all).")
     args = parser.parse_args()
+    if args.every < 1:
+        parser.error("--every must be a positive integer")
 
     ensure_dirs()
     src: Path = args.src
@@ -126,6 +132,15 @@ def main() -> int:
                 total += n
 
     print(f"\n[done] {total} frames written to {FRAMES_DIR}")
+    tfrecords = sorted(src.rglob("*.tfrecord*"))
+    if tfrecords:
+        print(
+            f"[warn] found {len(tfrecords)} TFRecord/RLDS file(s) under {src}; "
+            "extract_frames.py does not read RLDS (e.g. the jaco_play shards). "
+            "Convert them to video or an image sequence first, or use "
+            "BridgeData V2 / the synthetic demo clip.",
+            file=sys.stderr,
+        )
     if total == 0:
         print("[hint] No videos or image sequences found — check --src path.",
               file=sys.stderr)
